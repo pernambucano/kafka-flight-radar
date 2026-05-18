@@ -69,3 +69,13 @@ Web Server: Nginx (Alpine-optimized)
 Frontend Canvas: tar1090 (JavaScript/HTML5 aviation radar interface)
 
 Containerization: Docker & Docker Compose
+
+## Images
+
+### Flights
+<img width="1822" height="1138" alt="image" src="https://github.com/user-attachments/assets/5a83ae83-33e5-4d25-9620-fc794432849b" />
+
+### Kafka UI
+<img width="1822" height="1138" alt="image" src="https://github.com/user-attachments/assets/40fe9bcd-f374-44e2-ac2e-60d3c75cf9aa" />
+
+
