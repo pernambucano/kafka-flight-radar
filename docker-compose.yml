@@ -1,0 +1,91 @@
+version: '3.8'
+
+services:
+  kafka:
+    image: apache/kafka:latest
+    ports:
+      - "9092:9092"
+    environment:
+      # Configures this single node to act as both the broker and the cluster controller
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: 'broker,controller'
+      KAFKA_CONTROLLER_QUORUM_VOTERS: '1@kafka:9093'
+      # Listeners define how Kafka listens for traffic internally and externally
+      KAFKA_LISTENERS: 'PLAINTEXT://0.0.0.0:29092,PLAINTEXT_HOST://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093'
+      KAFKA_INTER_BROKER_LISTENER_NAME: 'PLAINTEXT'
+      KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER'
+      # Tell clients where to connect. 
+      # "kafka:9092" is used inside the Docker network (by your Ruby script).
+      # "localhost:9092" is used if you run a script directly on your host machine.
+      KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092'
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT'
+      # Dev tweaks to keep it running smoothly with low resources
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_LOG_RE_LOG_CLEANER_THREADS: 1
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 29092 || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 2
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kafka_ui
+    ports:
+      - "8080:8080"
+    environment:
+      DYNAMIC_CONFIG_ENABLED: 'true'
+      KAFKA_CLUSTERS_0_NAME: 'local_cluster'
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: 'kafka:29092'
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  flight-producer:
+    build:
+      context: ./ruby-producer
+    container_name: ruby_adsb_producer
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: on-failure
+
+  map-consumer:
+    build:
+      context: ./ruby-consumer
+    deploy:
+      replicas: 3
+    depends_on:
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    restart: on-failure
+
+  map-writer:
+    build:
+      context: ./ruby-consumer
+    container_name: ruby_map_writer
+    command: ["ruby", "map_writer.rb"]
+    depends_on:
+      - redis
+    volumes:
+      - ./aircraft_data:/app/aircraft_data
+    restart: on-failure
+
+  tar1090:
+    image: nginx:alpine
+    container_name: tar1090
+    ports:
+      - "8078:80"
+    volumes:
+      # Mount your generated aircraft data folder directly to Nginx's web root
+      - ./aircraft_data:/usr/share/nginx/html
+
+  redis:
+    image: redis:alpine
+    container_name: redis_state
+    ports:
+      - "6379:6379"
